@@ -1,0 +1,149 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum ContextRole {
+  TEACHER
+  STUDENT
+}
+
+enum InputType {
+  VOICE
+  TEXT
+}
+
+enum LogStatus {
+  SUCCESS
+  ERROR
+}
+
+enum PermissionEffect {
+  ALLOW
+  DENY
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        UserRole @unique
+  description String
+  isSystem    Boolean  @default(true) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  resource    String
+  action      String
+  description String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+  userPermissions UserPermission[]
+
+  @@unique([resource, action, code])
+  @@index([resource])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id")
+  permissionId String   @map("permission_id")
+  assignedAt   DateTime @default(now()) @map("assigned_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserPermission {
+  userId       String           @map("user_id")
+  permissionId String           @map("permission_id")
+  effect       PermissionEffect @default(ALLOW)
+  assignedAt   DateTime         @default(now()) @map("assigned_at")
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
+  @@index([permissionId])
+  @@map("user_permissions")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  roleId       String   @map("role_id")
+  avatarUrl    String?  @map("avatar_url")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  role            Role             @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  userPermissions UserPermission[]
+  conversations   Conversation[]
+  activityLogs    ActivityLog[]
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Conversation {
+  id          String      @id @default(cuid())
+  userId      String      @map("user_id")
+  title       String
+  contextRole ContextRole @map("context_role")
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityLogs ActivityLog[]
+
+  @@index([userId])
+  @@map("conversations")
+}
+
+model ActivityLog {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  conversationId String?   @map("conversation_id")
+  role           UserRole
+  inputType      InputType @map("input_type")
+  requestPrompt  String    @map("request_prompt")
+  responseText   String    @map("response_text")
+  status         LogStatus @default(SUCCESS)
+  metadata       String?
+  timestamp      DateTime  @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([role])
+  @@index([inputType])
+  @@index([timestamp(sort: Desc)])
+  @@map("activity_logs")
+}

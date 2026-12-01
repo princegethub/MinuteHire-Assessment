@@ -1,0 +1,16 @@
+{
+  "name": "minutehire-fullstack-assessment",
+  "version": "1.0.0",
+  "description": "MinuteHire Full Stack Assessment: Hirely SaaS Replication + RBAC AI Voice Application",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:backend": "cd backend && npm run build",
+    "build:frontend": "cd frontend && npm run build",
+    "seed": "cd backend && npm run seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}
