@@ -1,10 +1,10 @@
 export const swaggerDocument = {
-  openapi: '3.0.0',
+  openapi: '3.0.3',
   info: {
     title: 'MinuteHire Assessment API',
-    version: '2.1.0',
+    version: '2.2.0',
     description:
-      'Production-structured backend API powered by Express, TypeScript, Prisma ORM (PostgreSQL), normalized DB-backed RBAC (Role, Permission, RolePermission, UserPermission), RAG-augmented AI Voice assistant, Zod schema validation, tiered rate limiting, and SOLID layered architecture.',
+      'Production-structured backend API powered by Express, TypeScript, Prisma ORM (PostgreSQL), normalized DB-backed RBAC (`Role`, `Permission`, `RolePermission`, `UserPermission`), JWT token revocation, Zod schema validation, tiered rate limiting, and Resilient RAG Voice AI (`Grok → Gemini → Offline RAG Fallback`).',
     contact: {
       name: 'MinuteHire Full Stack Assessment',
     },
@@ -14,6 +14,17 @@ export const swaggerDocument = {
       url: 'http://localhost:5001',
       description: 'Local Development Server',
     },
+    {
+      url: 'https://minutehire-assessment-backend.onrender.com',
+      description: 'Production Server (Render)',
+    },
+  ],
+  tags: [
+    { name: 'System', description: 'Health & PostgreSQL connectivity probes' },
+    { name: 'Authentication', description: 'JWT login, registration, profile & token revocation' },
+    { name: 'AI Voice Interaction', description: 'RAG-augmented multi-turn Voice/Text AI (Grok → Gemini → Fallback)' },
+    { name: 'Admin & Audit Logs', description: 'Paginated activity logs & analytics (Admin only)' },
+    { name: 'RBAC Management', description: 'Live PostgreSQL Role & Permission matrix management' },
   ],
   components: {
     securitySchemes: {
@@ -60,17 +71,48 @@ export const swaggerDocument = {
           role: { type: 'string', enum: ['TEACHER', 'STUDENT'], example: 'STUDENT' },
         },
       },
+      AuthResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          code: { type: 'integer', example: 1401 },
+          message: { type: 'string', example: 'Login successful' },
+          token: { type: 'string' },
+          user: { $ref: '#/components/schemas/User' },
+          permissions: { type: 'array', items: { type: 'string' } },
+        },
+      },
       ChatRequest: {
         type: 'object',
         required: ['prompt'],
         properties: {
           prompt: {
             type: 'string',
-            example: 'Explain the principles of object-oriented programming.',
+            example: 'Explain recursion with a real-world analogy.',
           },
           inputType: { type: 'string', enum: ['VOICE', 'TEXT'], example: 'VOICE' },
           conversationId: { type: 'string', nullable: true, example: 'conv_123' },
           audioDurationSec: { type: 'number', nullable: true, example: 3.5 },
+        },
+      },
+      ChatResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          code: { type: 'integer', example: 1412 },
+          message: { type: 'string', example: 'AI interaction processed successfully' },
+          data: {
+            type: 'object',
+            properties: {
+              response: { type: 'string' },
+              model: { type: 'string', example: 'grok-3-mini' },
+              latencyMs: { type: 'integer', example: 340 },
+              contextRole: { type: 'string', enum: ['STUDENT', 'TEACHER'] },
+              conversationId: { type: 'string' },
+              logId: { type: 'string' },
+              ragSources: { type: 'array', items: { type: 'string' } },
+            },
+          },
         },
       },
       SyncRolePermissionsRequest: {
@@ -103,8 +145,9 @@ export const swaggerDocument = {
         type: 'object',
         properties: {
           success: { type: 'boolean', example: false },
-          code: { type: 'string', example: 'FORBIDDEN' },
-          message: { type: 'string', example: 'Error message description' },
+          code: { type: 'integer', example: 1304 },
+          statusCode: { type: 'integer', example: 403 },
+          message: { type: 'string', example: 'Forbidden: Missing required permission(s)' },
           requestId: { type: 'string', example: '8b5c2a1e-1d64-4871-90cc-123456789abc' },
         },
       },
@@ -114,9 +157,9 @@ export const swaggerDocument = {
     '/api/health': {
       get: {
         tags: ['System'],
-        summary: 'Health check including Prisma database connectivity verification',
+        summary: 'Health check including PostgreSQL connectivity probe',
         responses: {
-          200: { description: 'Service and database are healthy' },
+          200: { description: 'Service and PostgreSQL database are healthy' },
           503: { description: 'Database connectivity degraded' },
         },
       },
@@ -130,9 +173,12 @@ export const swaggerDocument = {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } },
         },
         responses: {
-          200: { description: 'Authenticated with JWT token, user profile, and permissions array' },
-          400: { description: 'Validation error' },
-          401: { description: 'Invalid credentials' },
+          200: {
+            description: 'Authenticated with JWT token, user profile, and permissions array',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthResponse' } } },
+          },
+          400: { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
+          401: { description: 'Invalid credentials', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
           429: { description: 'Too many authentication attempts' },
         },
       },
@@ -146,7 +192,10 @@ export const swaggerDocument = {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/RegisterRequest' } } },
         },
         responses: {
-          201: { description: 'Registered with JWT token and assigned role permissions' },
+          201: {
+            description: 'Registered with JWT token and assigned role permissions',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AuthResponse' } } },
+          },
           400: { description: 'Validation error' },
           409: { description: 'Email already exists' },
         },
@@ -159,7 +208,7 @@ export const swaggerDocument = {
         security: [{ BearerAuth: [] }],
         responses: {
           200: { description: 'Current user profile and live effective permissions' },
-          401: { description: 'Missing or invalid token' },
+          401: { description: 'Missing, revoked, or invalid token' },
         },
       },
     },
@@ -177,14 +226,17 @@ export const swaggerDocument = {
     '/api/ai/chat': {
       post: {
         tags: ['AI Voice Interaction'],
-        summary: 'Process voice or text prompt (requires ai:chat permission)',
+        summary: 'Process voice or text prompt via Grok → Gemini → RAG Fallback (requires ai:chat)',
         security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ChatRequest' } } },
         },
         responses: {
-          200: { description: 'AI conversational response and interaction metadata' },
+          200: {
+            description: 'AI conversational response, conversationId, and RAG sources',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/ChatResponse' } } },
+          },
           403: { description: 'Forbidden if user lacks ai:chat permission' },
           429: { description: 'AI request rate limit exceeded' },
         },
