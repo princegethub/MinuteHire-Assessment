@@ -7,6 +7,7 @@ import { PrismaRbacRepository } from './infrastructure/repositories/PrismaRbacRe
 import { BcryptPasswordHasher } from './infrastructure/security/BcryptPasswordHasher.js';
 import { JwtTokenService } from './infrastructure/security/JwtTokenService.js';
 import { InMemoryTokenBlacklist } from './infrastructure/security/InMemoryTokenBlacklist.js';
+import { GrokAIProvider } from './infrastructure/ai/GrokAIProvider.js';
 import { GeminiAIProvider } from './infrastructure/ai/GeminiAIProvider.js';
 import { FallbackAIProvider } from './infrastructure/ai/FallbackAIProvider.js';
 import { ResilientAIProvider } from './infrastructure/ai/ResilientAIProvider.js';
@@ -37,10 +38,11 @@ export function createContainer() {
   const tokenService = new JwtTokenService(ENV.JWT_SECRET, ENV.JWT_EXPIRES_IN);
   const tokenBlacklist = new InMemoryTokenBlacklist();
   const knowledgeRetriever = new LocalKnowledgeRetriever();
-  const aiProvider = new ResilientAIProvider(
+  const aiProvider = new ResilientAIProvider([
+    new GrokAIProvider(ENV.GROK_API_KEY, ENV.GROK_MODEL),
     new GeminiAIProvider(ENV.GEMINI_API_KEY, ENV.GEMINI_MODEL),
-    new FallbackAIProvider()
-  );
+    new FallbackAIProvider(),
+  ]);
 
   // Application Services
   const authService = new AuthService(

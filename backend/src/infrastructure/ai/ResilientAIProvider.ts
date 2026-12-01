@@ -6,33 +6,35 @@ import {
 import { logger } from '../../core/logger/logger.js';
 
 /**
- * Decorator / Chain-of-Responsibility AI provider that tries the primary LLM provider
- * and gracefully degrades to a deterministic fallback provider on outage or missing credentials.
+ * Chain-of-Responsibility AI provider that tries configured providers in priority order
+ * (e.g. Grok -> Gemini -> Offline RAG Fallback) until one succeeds.
  */
 export class ResilientAIProvider implements IAIProvider {
   public readonly name = 'resilient-ai-provider';
 
-  constructor(
-    private readonly primary: IAIProvider,
-    private readonly fallback: IAIProvider
-  ) {}
+  constructor(private readonly providers: IAIProvider[]) {}
 
   isAvailable(): boolean {
-    return this.primary.isAvailable() || this.fallback.isAvailable();
+    return this.providers.some((p) => p.isAvailable());
   }
 
   async generate(request: AIGenerateRequest): Promise<AIGenerateResponse> {
-    if (this.primary.isAvailable()) {
+    let lastError: unknown = null;
+
+    for (const provider of this.providers) {
+      if (!provider.isAvailable()) continue;
+
       try {
-        return await this.primary.generate(request);
+        return await provider.generate(request);
       } catch (err) {
-        logger.warn('Primary AI provider failed; falling back to offline responder', {
-          provider: this.primary.name,
+        lastError = err;
+        logger.warn('AI provider failed; trying next provider in chain', {
+          provider: provider.name,
           error: err instanceof Error ? err.message : String(err),
         });
       }
     }
 
-    return this.fallback.generate(request);
+    throw lastError ?? new Error('No AI providers available');
   }
 }

@@ -20,6 +20,8 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().min(1).default('gemini-3.8-flash'),
+  GROK_API_KEY: z.string().optional().default(''),
+  GROK_MODEL: z.string().min(1).default('grok-3-mini'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
   DATABASE_URL: z
     .string()
